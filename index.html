@@ -477,6 +477,7 @@ const LeitorCTe = (() => {
   let avisoOCR = "";
   let processando = false, refazer = false;
 
+  function placaValida(p){ return /^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(String(p || "").toUpperCase().replace(/[^A-Z0-9]/g, "")); }
   function faltando(d){
     const f = [];
     const temCpfCampo = !!document.getElementById("cpf");
@@ -485,6 +486,7 @@ const LeitorCTe = (() => {
       if (!d.cpf) f.push("CPF"); else if (typeof cpfValido === "function" && !cpfValido(d.cpf)) f.push("CPF válido");
       if (!d.placa) f.push("placa");
     }
+    if (d.placa && !placaValida(d.placa)) f.push("placa válida (7 caracteres, ex.: ABC1D23)");
     if (!d.nf) f.push("nº do CT-e");
     return f;
   }
@@ -543,6 +545,14 @@ const LeitorCTe = (() => {
     for (const it of pend) for (const c of cands.slice(0, 3)){
       const dd = LeitorCTe.distancia(c, String(it.numero));
       if (dd < dmin){ dmin = dd; melhor = [it]; } else if (dd === dmin && !melhor.includes(it)) melhor.push(it);
+    }
+    for (const c of cands.slice(0, 3)){
+      const a = procurarNaLista(c);
+      if (a && a.nf){
+        selecionar(a.it);
+        avisoOCR = `🔎 Li o nº ${c} na foto — é a NF da entrega do CT-e ${a.it.numero} (${a.it.destinatario || "da lista"}). Confira se está certo.`;
+        return;
+      }
     }
     if (pend.length && dmin <= 1 && melhor.length === 1){
       selecionar(melhor[0]);
@@ -788,11 +798,42 @@ const LeitorCTe = (() => {
   }
   $("selLimpar").onclick = () => { limparSelecao(); $("nf").value = ""; $("cliente").value = ""; $("nf").focus(); };
   $("nf").addEventListener("input", () => { if (selecionado && $("nf").value.trim() !== selecionado.numero) limparSelecao(); });
+  // se o motorista digitar o nº de um CT-e da lista, ou o nº da NF de uma entrega da lista, seleciona a entrega
+  function procurarNaLista(v){
+    v = String(v || "").replace(/\D/g, "").replace(/^0+/, "");
+    if (v.length < 3) return null;
+    const feitos = new Set(ls.get("feitos", []));
+    const pend = (ultimaLista || []).filter(it => !feitos.has(chaveItem(it)));
+    const porCte = pend.filter(it => String(it.numero).replace(/^0+/, "") === v);
+    if (porCte.length === 1) return { it: porCte[0], nf: false };
+    const porNf = pend.filter(it => String(it.nfs || "").split(/[^0-9]+/).map(x => x.replace(/^0+/, "")).includes(v));
+    if (porNf.length === 1) return { it: porNf[0], nf: true };
+    return null;
+  }
+  let tNf = null;
+  $("nf").addEventListener("input", () => {
+    clearTimeout(tNf);
+    tNf = setTimeout(() => {
+      if (selecionado) return;
+      const v = $("nf").value.trim();
+      const achou = procurarNaLista(v);
+      if (!achou) return;
+      selecionar(achou.it);
+      if (achou.nf) avisoOCR = `ℹ️ O nº ${v} é da NF. O CT-e dessa entrega é ${achou.it.numero} — já selecionei para você.`;
+      if (achou.nf) showMsg(avisoOCR, "info");
+    }, 700);
+  });
 
   let carregando = false;
   async function carregarLista(){
     const placa = normPlaca($("placa").value);
     if (placa.length < 7 || !configurado){ $("pendCard").style.display = "none"; return; }
+    if (!placaValida(placa)){
+      $("pendCard").style.display = "block"; $("pendPlaca").textContent = "— " + placa;
+      $("lista").replaceChildren();
+      $("pendInfo").textContent = "⚠️ Placa inválida. Confira: são 7 caracteres, ex.: ABC1D23 ou ABC1234.";
+      return;
+    }
     $("pendCard").style.display = "block";
     $("pendPlaca").textContent = "— " + placa;
     const cache = ls.get("lista_" + placa, null);
