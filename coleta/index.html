@@ -120,7 +120,7 @@ tfoot td{font-weight:700;border-bottom:0}
     <button type="button" class="ghost" id="clr">Limpar filtro</button>
   </div>
   <table class="stack">
-    <thead><tr><th>Período</th><th>CT-e</th><th>Observação</th><th class="r">Valor CT-e</th><th class="r">Valor coleta</th><th class="r">% coleta/CT-e</th><th></th></tr></thead>
+    <thead><tr><th>CT-e</th><th>Observação</th><th class="r">Valor CT-e</th><th class="r">Valor coleta</th><th class="r">% coleta/CT-e</th><th></th></tr></thead>
     <tbody id="tb"></tbody>
     <tfoot id="tf"></tfoot>
   </table>
@@ -164,15 +164,16 @@ function view(){
 }
 const sums=v=>({cte:v.reduce((s,x)=>s+x.vCte,0),col:v.reduce((s,x)=>s+x.vCol,0),n:v.length});
 const pct=(a,b)=>b?(a/b*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
+function perAll(v){const de=$('de').value,ate=$('ate').value;if(de||ate)return(de?fmtD(de):'início')+' a '+(ate?fmtD(ate):fmtD(today()));if(!v.length)return'';let a=P(v[0]).ini,b=P(v[0]).fim;v.forEach(x=>{const p=P(x);if(p.ini<a)a=p.ini;if(p.fim>b)b=p.fim});return a===b?fmtD(a):fmtD(a)+' a '+fmtD(b)}
 function perText(){const de=$('de').value,ate=$('ate').value;return de||ate?'('+(de?fmtD(de):'início')+' a '+(ate?fmtD(ate):'hoje')+')':''}
 
 function render(){
   const v=view(),t=sums(v);
   $('tColeta').textContent=brl(t.col);$('tCte').textContent=brl(t.cte);$('tQtd').textContent=t.n;
   $('tPct').textContent=pct(t.col,t.cte);$('tPctTx').textContent=t.cte?brl(t.col)+' de coleta para '+brl(t.cte)+' de CT-e':'Coleta ÷ CT-e × 100';$('perLab').textContent=perText();
-  $('tb').innerHTML=v.length?v.map(x=>`<tr><td>${esc(fmtP(x))}</td><td><b>${esc(x.cte)}</b></td><td>${esc(x.obs)}</td><td class="r">${esc(brl(x.vCte))}</td><td class="r">${esc(brl(x.vCol))}</td><td class="r">${esc(pct(x.vCol,x.vCte))}</td><td class="r"><button class="ghost mini" data-ed="${esc(x.id)}">Editar</button><button class="ghost mini" data-del="${esc(x.id)}">Excluir</button></td></tr>`).join('')
-    :`<tr><td colspan="7" class="empty">${items.length?'Nenhum lançamento neste filtro.':'Nenhuma coleta lançada ainda. Use o formulário acima.'}</td></tr>`;
-  $('tf').innerHTML=v.length?`<tr><td>Total</td><td>${t.n} CT-e</td><td></td><td class="r">${esc(brl(t.cte))}</td><td class="r">${esc(brl(t.col))}</td><td class="r">${esc(pct(t.col,t.cte))}</td><td></td></tr>`:'';
+  $('tb').innerHTML=v.length?v.map(x=>`<tr><td><b>${esc(x.cte)}</b></td><td>${esc(x.obs)}</td><td class="r">${esc(brl(x.vCte))}</td><td class="r">${esc(brl(x.vCol))}</td><td class="r">${esc(pct(x.vCol,x.vCte))}</td><td class="r"><button class="ghost mini" data-ed="${esc(x.id)}">Editar</button><button class="ghost mini" data-del="${esc(x.id)}">Excluir</button></td></tr>`).join('')
+    :`<tr><td colspan="6" class="empty">${items.length?'Nenhum lançamento neste filtro.':'Nenhuma coleta lançada ainda. Use o formulário acima.'}</td></tr>`;
+  $('tf').innerHTML=v.length?`<tr><td>Total · ${t.n} CT-e</td><td>Período: ${esc(perAll(v))}</td><td class="r">${esc(brl(t.cte))}</td><td class="r">${esc(brl(t.col))}</td><td class="r">${esc(pct(t.col,t.cte))}</td><td></td></tr>`:'';
 }
 
 /* ---------- formulário ---------- */
@@ -247,17 +248,17 @@ $('pdf').addEventListener('click',async()=>{
   doc.setFontSize(13);doc.text('Relatório de controle de coleta',40,70);
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(90);
   const de=$('de').value,ate=$('ate').value;
-  doc.text('Período: '+(de||ate?(de?fmtD(de):'início')+' a '+(ate?fmtD(ate):fmtD(today())):'todos os lançamentos'),40,88);
+  doc.text('Período: '+perAll(v),40,88);
   doc.text('Emitido em: '+new Date().toLocaleString('pt-BR'),W-40,88,{align:'right'});
   doc.setTextColor(0);
   const boxes=[['Total das coletas',brl(t.col)],['Total dos CT-e',brl(t.cte)],['Qtd. de CT-e',String(t.n)],['% coleta s/ CT-e',pct(t.col,t.cte)]];
   const bw=(W-80-30)/4;
   boxes.forEach((b,i)=>{const x=40+i*(bw+10);doc.setFillColor(i===0?184:243,i===0?245:244,i===0?208:243);doc.roundedRect(x,102,bw,48,6,6,'F');doc.setFontSize(8.5);doc.setTextColor(70);doc.text(b[0],x+10,119);doc.setFontSize(13);doc.setFont('helvetica','bold');doc.setTextColor(0);doc.text(b[1],x+10,139);doc.setFont('helvetica','normal')});
-  doc.autoTable({startY:166,head:[['Período','CT-e','Observação','Valor CT-e','Valor coleta','% coleta/CT-e']],
-    body:v.map(x=>[fmtP(x),String(x.cte),x.obs||'',brl(x.vCte),brl(x.vCol),pct(x.vCol,x.vCte)]),
-    foot:[['Total',t.n+' CT-e','',brl(t.cte),brl(t.col),pct(t.col,t.cte)]],
+  doc.autoTable({startY:166,head:[['CT-e','Observação','Valor CT-e','Valor coleta','% coleta/CT-e']],
+    body:v.map(x=>[String(x.cte),x.obs||'',brl(x.vCte),brl(x.vCol),pct(x.vCol,x.vCte)]),
+    foot:[['Total · '+t.n+' CT-e','Período: '+perAll(v),brl(t.cte),brl(t.col),pct(t.col,t.cte)]],
     styles:{fontSize:9,cellPadding:5},headStyles:{fillColor:[17,17,17]},footStyles:{fillColor:[184,245,208],textColor:[12,42,25],fontStyle:'bold'},
-    columnStyles:{3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}},margin:{left:40,right:40},
+    columnStyles:{2:{halign:'right'},3:{halign:'right'},4:{halign:'right'}},margin:{left:40,right:40},
     didDrawPage:()=>{doc.setFontSize(8);doc.setTextColor(120);doc.text('Página '+doc.internal.getNumberOfPages(),W-40,doc.internal.pageSize.getHeight()-20,{align:'right'})}});
   const blob=doc.output('blob'),name='Relatorio_coleta_'+(de||ate?(de||'inicio')+'_a_'+(ate||today()):today())+'.pdf';
   if(!window.claude){doc.save(name);msg.textContent='Relatório baixado.';return}
