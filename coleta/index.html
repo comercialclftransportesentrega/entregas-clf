@@ -82,7 +82,7 @@ header p{margin:0 0 20px;color:var(--mute)}
     </form>
   </div>
   <aside class="tot" aria-live="polite">
-    <div><div class="lab">Lucro líquido <span id="perLab"></span></div><div class="big num" id="tLucro">R$ 0,00</div><small id="tLucroTx">CT-e − impostos − coleta</small></div>
+    <div><div class="lab">Lucro líquido <span id="perLab"></span></div><div class="big num" id="tLucro">R$ 0,00</div><small id="tLucroTx">CT-e − impostos − coleta</small><small style="margin-top:6px;font-style:italic">Obs.: este lucro ainda não desconta IRPJ e CSLL. No Lucro Real eles são calculados sobre o lucro do mês inteiro, depois de todas as despesas.</small></div>
     <div class="row">
       <div><div class="lab">Total dos CT-e</div><div class="mid num" id="tCte">R$ 0,00</div><small id="tQtd">0 CT-e</small></div>
       <div><div class="lab">Total das coletas</div><div class="mid num" id="tColeta">R$ 0,00</div><small id="tPct">—</small></div>
@@ -283,6 +283,7 @@ $('pdf').addEventListener('click',async()=>{
     didParseCell:d=>{if(d.column.index>=2&&d.section!=='body'||d.section==='head'&&d.column.index>=2)d.cell.styles.halign='right'},
     margin:{left:M,right:M,bottom:40},
     didDrawPage:()=>{doc.setFontSize(8.5);doc.setTextColor(120);doc.text('CLF Transportes · Relatório de controle de coleta · '+perAll(v),M,H-20);doc.text('Página '+doc.internal.getNumberOfPages(),W-M,H-20,{align:'right'})}});
+  {const y=doc.lastAutoTable.finalY+20;doc.setFontSize(9.5);doc.setFont('helvetica','italic');doc.setTextColor(70);doc.text(doc.splitTextToSize('Obs.: este lucro ainda não desconta IRPJ e CSLL. No Lucro Real eles são calculados sobre o lucro do mês inteiro, depois de todas as despesas.',W-2*M),M,y>H-50?H-50:y);doc.setFont('helvetica','normal')}
   const blob=doc.output('blob'),name='Relatorio_coleta_'+(de||ate?(de||'inicio')+'_a_'+(ate||today()):today())+'.pdf';
   if(!window.claude){doc.save(name);msg.textContent='Relatório baixado.';return}
   try{const d=await claude.use('downloads');if(!d)throw{code:'unavailable'};await d.save({filename:name,data:blob});msg.textContent='Relatório salvo.'}
