@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Controle de coleta</title>
+<meta name="claude:search" content="Ferramenta de controle de coletas: lança em lote, por período, o número do CT-e, o período, o valor do CT-e e o valor da coleta, soma os totais automaticamente e gera relatório em PDF por período. Visual limpo em preto e branco com um campo verde-menta para os totais, tabela editável com busca. Também chamado de planilha de coleta, relatório de fretes ou controle de CT-e.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ferramenta de trabalho, direta, números grandes e confiáveis.
+   IDEA: um canhoto de romaneio — lançamento à esquerda, totais carimbados à direita.
+   PICTURE: o próprio formulário + o bloco menta de totais ao lado.
+   COLOUR/TYPE: preto e branco + campo menta #b8f5d0; Space Grotesk 700 + Inter.
+   LAYOUT: topo em duas colunas (lançar | totais), abaixo filtros e tabela larga. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0f0e);--ink:light-dark(#111,#eef2ef);--mute:light-dark(#5d635f,#9aa39d);--line:light-dark(#e3e6e4,#262a28);--mint:light-dark(#b8f5d0,#b8f5d0);--mintink:#0c2a19;--field:light-dark(#f6f7f6,#171a18);--red:light-dark(#b42318,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Space Grotesk",Inter,sans-serif}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+button,input{font:inherit;font-size:16px}
+button{min-height:44px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);padding:0 18px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button:focus-visible,input:focus-visible{outline:3px solid #3ccf86;outline-offset:2px}
+input{min-height:44px;width:100%;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--field);color:var(--ink)}
+label{display:block;font-size:14px;font-weight:500;color:var(--mute);margin-bottom:4px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(16px,3vw,40px);align-items:stretch}
+header h1{font-size:clamp(32px,4.5vw,48px);line-height:1.05;margin:0 0 4px;text-wrap:balance}
+header p{margin:0 0 20px;color:var(--mute)}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.form .full{grid-column:1/-1}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.err{color:var(--red);font-size:14px;min-height:20px;margin:0}
+.tot{background:var(--mint);color:var(--mintink);border-radius:18px;padding:clamp(20px,3vw,32px);display:grid;gap:18px;align-content:start}
+.tot .big{font-size:clamp(34px,5vw,52px);font-weight:700;line-height:1.05;white-space:nowrap}
+.tot .lab{font-size:14px;font-weight:600;opacity:.75}
+.tot .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;border-top:1px solid rgba(12,42,25,.2);padding-top:14px}
+.tot .mid{font-size:clamp(22px,3vw,28px);font-weight:700;white-space:nowrap}
+.tot small{display:block;font-size:13px;opacity:.7}
+.lnh,.ln{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:center}
+.lnh{margin:16px 0 4px;font-size:14px;font-weight:500;color:var(--mute)}
+.ln{margin-bottom:8px}
+.ln .x{padding:0;background:transparent;color:var(--mute);border-color:var(--line);font-size:20px;line-height:1}
+.sub{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+@media(max-width:480px){.lnh{display:none}.ln{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;padding-bottom:8px;border-bottom:1px dashed var(--line)}.ln .c{grid-column:1/-1}}
+@media(max-width:760px){.top{grid-template-columns:1fr}}
+@media(max-width:420px){.form{grid-template-columns:1fr}}
+</style>
+<section class="band top">
+  <div>
+    <header>
+      <h1>Controle de coleta</h1>
+      <p>CLF Transportes · informe o período e lance vários CT-e de uma vez; os totais somam na hora.</p>
+    </header>
+    <form id="f" autocomplete="off">
+      <div class="form">
+        <div><label for="dt">Período · de</label><input id="dt" type="date" required></div>
+        <div><label for="dt2">Período · até</label><input id="dt2" type="date" required></div>
+        <div class="full"><label for="ob">Observação (vale para todos os CT-e do lote, opcional)</label><input id="ob" placeholder="Cliente, motorista, placa…"></div>
+      </div>
+      <div class="lnh" aria-hidden="true"><span>Nº do CT-e</span><span>Valor do CT-e (R$)</span><span>Valor da coleta (R$)</span><span></span></div>
+      <div id="lines"></div>
+      <div class="acts" style="align-items:center;margin-top:10px">
+        <button type="button" class="ghost" id="addL">+ Adicionar linha</button>
+        <span class="sub" id="sub"></span>
+      </div>
+      <p class="hint" id="hint">Enter pula para o próximo campo e cria uma linha nova no fim. Dá para colar várias linhas do Excel (CT-e, valor CT-e, valor coleta) no primeiro campo.</p>
+      <p class="err" id="err" role="alert"></p>
+      <div class="acts">
+        <button type="submit" id="sb">Lançar coletas</button>
+        <button type="button" class="ghost" id="cancel" hidden>Cancelar edição</button>
+      </div>
+    </form>
+  </div>
+  <aside class="tot" aria-live="polite">
+    <div><div class="lab">Total das coletas <span id="perLab"></span></div><div class="big num" id="tColeta">R$ 0,00</div></div>
+    <div class="row">
+      <div><div class="lab">Total dos CT-e</div><div class="mid num" id="tCte">R$ 0,00</div></div>
+      <div><div class="lab">Quantidade</div><div class="mid num" id="tQtd">0</div><small id="tPct">coleta = 0% do CT-e</small></div>
+    </div>
+    <button type="button" id="pdf" style="background:var(--mintink);border-color:var(--mintink);color:#b8f5d0">Gerar relatório em PDF</button>
+    <p class="err" id="pdfMsg" style="color:var(--mintink)"></p>
+  </aside>
+</section>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:14px}
+.bar>div{flex:1 1 150px}
+.bar .q{flex:2 1 220px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:13px;font-weight:600;color:var(--mute)}
+td.r,th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td .mini{min-height:36px;padding:0 10px;font-size:14px;margin-left:4px}
+tfoot td{font-weight:700;border-bottom:0}
+.empty{padding:28px 8px;color:var(--mute);text-align:center}
+.status{font-size:13px;color:var(--mute);margin:10px 0 0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.toast button{background:var(--mint);color:var(--mintink);border:0;min-height:36px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}.stack tfoot tr{border:0}}
+</style>
+<section class="band" style="padding-top:0">
+  <h2 style="font-size:24px;margin:0 0 12px">Lançamentos</h2>
+  <div class="bar">
+    <div><label for="de">De</label><input id="de" type="date"></div>
+    <div><label for="ate">Até</label><input id="ate" type="date"></div>
+    <div class="q"><label for="q">Buscar CT-e ou observação</label><input id="q" type="search"></div>
+    <button type="button" class="ghost" id="clr">Limpar filtro</button>
+  </div>
+  <table class="stack">
+    <thead><tr><th>Período</th><th>CT-e</th><th>Observação</th><th class="r">Valor CT-e</th><th class="r">Valor coleta</th><th class="r">%</th><th></th></tr></thead>
+    <tbody id="tb"></tbody>
+    <tfoot id="tf"></tfoot>
+  </table>
+  <p class="status" id="st">Carregando…</p>
+</section>
+<div class="toast" id="toast" hidden><span id="toastTx"></span><button type="button" id="undo">Desfazer</button></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script>
+new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').tHead.rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true});
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const brl=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtD=s=>s?s.split('-').reverse().join('/'):'';
+const parse=v=>{v=String(v).trim().replace(/[R$\s]/g,'');if(v.includes(','))v=v.replace(/\./g,'').replace(',','.');const n=Number(v);return isFinite(n)&&v!==''?Math.round(n*100)/100:NaN};
+const P=x=>({ini:x.ini||x.data,fim:x.fim||x.ini||x.data});
+const fmtP=x=>{const p=P(x);return p.ini===p.fim?fmtD(p.ini):fmtD(p.ini)+' a '+fmtD(p.fim)};
+const LS='clf-controle-coleta-v1';
+let items=[],editId=null,col=null,lastDel=null,toastT=0;
+
+/* ---------- armazenamento: banco do artefato, com reserva local ---------- */
+const local={load(){try{return JSON.parse(localStorage.getItem(LS)||'[]')}catch{return[]}},save(){try{localStorage.setItem(LS,JSON.stringify(items))}catch{}}};
+async function put(it){
+  const i=items.findIndex(x=>x.id===it.id);if(i>=0)items[i]=it;else items.push(it);render();
+  if(col){try{await col.doc(it.id).set(it)}catch(e){$('st').textContent='Não foi possível salvar no servidor ('+e.code+').'}}else local.save();
+}
+async function del(id){
+  items=items.filter(x=>x.id!==id);render();
+  if(col){try{await col.doc(id).delete()}catch(e){$('st').textContent='Não foi possível excluir no servidor ('+e.code+').'}}else local.save();
+}
+
+/* ---------- filtros e totais ---------- */
+function view(){
+  const de=$('de').value,ate=$('ate').value,q=$('q').value.trim().toLowerCase();
+  return items.filter(x=>{const p=P(x);return(!de||p.fim>=de)&&(!ate||p.ini<=ate)})
+    .filter(x=>(!q||String(x.cte).toLowerCase().includes(q)||String(x.obs||'').toLowerCase().includes(q)))
+    .sort((a,b)=>{const x=P(a).ini,y=P(b).ini;return x===y?String(a.cte).localeCompare(String(b.cte),'pt-BR',{numeric:true}):x<y?1:-1});
+}
+const sums=v=>({cte:v.reduce((s,x)=>s+x.vCte,0),col:v.reduce((s,x)=>s+x.vCol,0),n:v.length});
+const pct=(a,b)=>b?(a/b*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
+function perText(){const de=$('de').value,ate=$('ate').value;return de||ate?'('+(de?fmtD(de):'início')+' a '+(ate?fmtD(ate):'hoje')+')':''}
+
+function render(){
+  const v=view(),t=sums(v);
+  $('tColeta').textContent=brl(t.col);$('tCte').textContent=brl(t.cte);$('tQtd').textContent=t.n;
+  $('tPct').textContent='coleta = '+pct(t.col,t.cte)+' do CT-e';$('perLab').textContent=perText();
+  $('tb').innerHTML=v.length?v.map(x=>`<tr><td>${esc(fmtP(x))}</td><td><b>${esc(x.cte)}</b></td><td>${esc(x.obs)}</td><td class="r">${esc(brl(x.vCte))}</td><td class="r">${esc(brl(x.vCol))}</td><td class="r">${esc(pct(x.vCol,x.vCte))}</td><td class="r"><button class="ghost mini" data-ed="${esc(x.id)}">Editar</button><button class="ghost mini" data-del="${esc(x.id)}">Excluir</button></td></tr>`).join('')
+    :`<tr><td colspan="7" class="empty">${items.length?'Nenhum lançamento neste filtro.':'Nenhuma coleta lançada ainda. Use o formulário acima.'}</td></tr>`;
+  $('tf').innerHTML=v.length?`<tr><td>Total</td><td>${t.n} CT-e</td><td></td><td class="r">${esc(brl(t.cte))}</td><td class="r">${esc(brl(t.col))}</td><td class="r">${esc(pct(t.col,t.cte))}</td><td></td></tr>`:'';
+}
+
+/* ---------- formulário ---------- */
+const lines=$('lines');
+function addLine(v={},focus){
+  const d=document.createElement('div');d.className='ln';
+  d.innerHTML='<input class="c" inputmode="numeric" aria-label="Nº do CT-e" placeholder="Nº do CT-e"><input class="vc" inputmode="decimal" aria-label="Valor do CT-e" placeholder="Valor CT-e"><input class="vl" inputmode="decimal" aria-label="Valor da coleta" placeholder="Valor coleta"><button type="button" class="x" aria-label="Remover linha">×</button>';
+  d.querySelector('.c').value=v.cte??'';d.querySelector('.vc').value=v.vc??'';d.querySelector('.vl').value=v.vl??'';
+  lines.appendChild(d);if(focus)d.querySelector('.c').focus();return d;
+}
+const money=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+function readLines(){return[...lines.children].map((d,i)=>({i:i+1,cte:d.querySelector('.c').value.trim(),vcT:d.querySelector('.vc').value,vlT:d.querySelector('.vl').value})).filter(r=>r.cte||r.vcT.trim()||r.vlT.trim())}
+function subtotal(){const r=readLines();let a=0,b=0;r.forEach(x=>{const p=parse(x.vcT),q=parse(x.vlT);if(!isNaN(p))a+=p;if(!isNaN(q))b+=q});
+  $('sub').textContent=r.length?'Lote: '+r.length+' CT-e · CT-e '+brl(a)+' · coleta '+brl(b):'';$('sb').textContent=editId?'Salvar alteração':r.length>1?'Lançar '+r.length+' coletas':'Lançar coleta'}
+lines.addEventListener('input',subtotal);
+lines.addEventListener('click',e=>{const x=e.target.closest('.x');if(!x)return;x.parentElement.remove();if(!lines.children.length)addLine({},true);subtotal()});
+lines.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||!e.target.matches('input'))return;e.preventDefault();
+  const ins=[...lines.querySelectorAll('input')],i=ins.indexOf(e.target);
+  if(i<ins.length-1)ins[i+1].focus();else if(!editId)addLine({},true);
+});
+lines.addEventListener('paste',e=>{
+  const t=(e.clipboardData||window.clipboardData)?.getData('text')||'';if(!/[\t\n;]/.test(t.trim()))return;
+  e.preventDefault();let d=e.target.closest('.ln');
+  const rows=t.replace(/\r/g,'').split('\n').map(l=>l.split(/\t|;/).map(c=>c.trim())).filter(c=>c.some(Boolean));
+  rows.forEach((c,k)=>{if(k>0||!d)d=d&&d.nextElementSibling&&!d.nextElementSibling.querySelector('.c').value?d.nextElementSibling:addLine();
+    d.querySelector('.c').value=c[0]||'';if(c[1]!=null)d.querySelector('.vc').value=c[1];if(c[2]!=null)d.querySelector('.vl').value=c[2]});
+  if(!editId)addLine({},true);subtotal();
+});
+$('addL').addEventListener('click',()=>{addLine({},true)});
+function resetForm(){editId=null;$('f').reset();$('dt').value=$('dt2').value=today();lines.innerHTML='';addLine({},false);$('addL').hidden=false;$('hint').hidden=false;$('cancel').hidden=true;$('err').textContent='';$('err').dataset.dup='';subtotal()}
+$('f').addEventListener('submit',e=>{
+  e.preventDefault();const err=$('err');
+  const ini=$('dt').value,fim=$('dt2').value,obs=$('ob').value.trim();
+  if(!ini||!fim)return err.textContent='Informe o período (de e até).';
+  if(fim<ini)return err.textContent='A data final do período não pode ser antes da inicial.';
+  const rows=readLines();if(!rows.length)return err.textContent='Preencha pelo menos um CT-e.';
+  const out=[];
+  for(const r of rows){
+    const vCte=parse(r.vcT),vCol=parse(r.vlT);
+    if(!r.cte)return err.textContent='Linha '+r.i+': informe o número do CT-e.';
+    if(isNaN(vCte)||vCte<0)return err.textContent='Linha '+r.i+' (CT-e '+r.cte+'): valor do CT-e inválido. Ex.: 1.250,00';
+    if(isNaN(vCol)||vCol<0)return err.textContent='Linha '+r.i+' (CT-e '+r.cte+'): valor da coleta inválido. Ex.: 180,00';
+    out.push({cte:r.cte,vCte,vCol});
+  }
+  const seen=new Set(),dups=[];
+  out.forEach(o=>{if(seen.has(o.cte)||items.some(x=>String(x.cte)===o.cte&&x.id!==editId))dups.push(o.cte);seen.add(o.cte)});
+  const key=dups.join(',');
+  if(dups.length&&err.dataset.dup!==key){err.dataset.dup=key;return err.textContent='CT-e já lançado ou repetido no lote: '+[...new Set(dups)].join(', ')+'. Clique de novo para lançar assim mesmo.'}
+  const em=new Date().toISOString();
+  out.forEach((o,k)=>put({id:(k===0&&editId)||('c'+Date.now().toString(36)+k+Math.random().toString(36).slice(2,6)),...o,ini,fim,obs,em}));
+  const n=out.length;resetForm();$('st').textContent=n+(n>1?' coletas lançadas.':' coleta lançada.');lines.querySelector('.c').focus();
+});
+$('cancel').addEventListener('click',resetForm);
+$('tb').addEventListener('click',e=>{
+  const ed=e.target.closest('[data-ed]'),dl=e.target.closest('[data-del]');
+  if(ed){const x=items.find(i=>i.id===ed.dataset.ed);if(!x)return;resetForm();editId=x.id;$('dt').value=P(x).ini;$('dt2').value=P(x).fim;$('ob').value=x.obs||'';lines.innerHTML='';addLine({cte:x.cte,vc:money(x.vCte),vl:money(x.vCol)});$('addL').hidden=true;$('hint').hidden=true;$('cancel').hidden=false;subtotal();window.scrollTo({top:0,behavior:'smooth'});lines.querySelector('.c').focus()}
+  if(dl){const x=items.find(i=>i.id===dl.dataset.del);if(!x)return;lastDel=x;del(x.id);$('toastTx').textContent='CT-e '+x.cte+' excluído.';$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,6000)}
+});
+$('undo').addEventListener('click',()=>{if(lastDel){put(lastDel);lastDel=null}$('toast').hidden=true});
+['de','ate','q'].forEach(id=>$(id).addEventListener('input',render));
+$('clr').addEventListener('click',()=>{$('de').value=$('ate').value=$('q').value='';render()});
+
+/* ---------- PDF ---------- */
+$('pdf').addEventListener('click',async()=>{
+  const msg=$('pdfMsg');msg.textContent='';
+  const v=view();if(!v.length)return msg.textContent='Nada para o relatório neste filtro.';
+  if(!window.jspdf)return msg.textContent='Gerador de PDF não carregou. Recarregue a página.';
+  const t=sums(v),{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'a4'});
+  const W=doc.internal.pageSize.getWidth();
+  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text('CLF Transportes',40,50);
+  doc.setFontSize(13);doc.text('Relatório de controle de coleta',40,70);
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(90);
+  const de=$('de').value,ate=$('ate').value;
+  doc.text('Período: '+(de||ate?(de?fmtD(de):'início')+' a '+(ate?fmtD(ate):fmtD(today())):'todos os lançamentos'),40,88);
+  doc.text('Emitido em: '+new Date().toLocaleString('pt-BR'),W-40,88,{align:'right'});
+  doc.setTextColor(0);
+  const boxes=[['Total das coletas',brl(t.col)],['Total dos CT-e',brl(t.cte)],['Qtd. de CT-e',String(t.n)],['Coleta / CT-e',pct(t.col,t.cte)]];
+  const bw=(W-80-30)/4;
+  boxes.forEach((b,i)=>{const x=40+i*(bw+10);doc.setFillColor(i===0?184:243,i===0?245:244,i===0?208:243);doc.roundedRect(x,102,bw,48,6,6,'F');doc.setFontSize(8.5);doc.setTextColor(70);doc.text(b[0],x+10,119);doc.setFontSize(13);doc.setFont('helvetica','bold');doc.setTextColor(0);doc.text(b[1],x+10,139);doc.setFont('helvetica','normal')});
+  doc.autoTable({startY:166,head:[['Período','CT-e','Observação','Valor CT-e','Valor coleta','%']],
+    body:v.map(x=>[fmtP(x),String(x.cte),x.obs||'',brl(x.vCte),brl(x.vCol),pct(x.vCol,x.vCte)]),
+    foot:[['Total',t.n+' CT-e','',brl(t.cte),brl(t.col),pct(t.col,t.cte)]],
+    styles:{fontSize:9,cellPadding:5},headStyles:{fillColor:[17,17,17]},footStyles:{fillColor:[184,245,208],textColor:[12,42,25],fontStyle:'bold'},
+    columnStyles:{3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}},margin:{left:40,right:40},
+    didDrawPage:()=>{doc.setFontSize(8);doc.setTextColor(120);doc.text('Página '+doc.internal.getNumberOfPages(),W-40,doc.internal.pageSize.getHeight()-20,{align:'right'})}});
+  const blob=doc.output('blob'),name='Relatorio_coleta_'+(de||ate?(de||'inicio')+'_a_'+(ate||today()):today())+'.pdf';
+  if(!window.claude){doc.save(name);msg.textContent='Relatório baixado.';return}
+  try{const d=await claude.use('downloads');if(!d)throw{code:'unavailable'};await d.save({filename:name,data:blob});msg.textContent='Relatório salvo.'}
+  catch(e){msg.textContent=e&&e.code==='declined'?'Download cancelado.':'Não foi possível baixar aqui. Abra a página no navegador do computador.'}
+});
+
+/* ---------- início ---------- */
+resetForm();items=local.load();render();$('st').textContent='';
+(async()=>{
+  let db=null;try{db=window.claude?await claude.use('db'):null}catch{}
+  if(!db){$('st').textContent='Os lançamentos ficam salvos neste navegador. Use sempre o mesmo computador e navegador, e não limpe os dados de navegação.';return}
+  col=db.collection('coletas');$('st').textContent='Sincronizando…';
+  const timer=setTimeout(()=>$('st').textContent='Servidor demorando a responder; os dados podem estar desatualizados.',10000);
+  col.onSnapshot(s=>{items=s.docs.map(d=>({...d.data(),id:d.id}));render();if(!s.metadata.fromCache){clearTimeout(timer);$('st').textContent='Salvo na nuvem · '+items.length+' lançamento(s).'}},
+    e=>{clearTimeout(timer);$('st').textContent='Sem conexão com o servidor ('+e.code+').'});
+})();
+}
+</script>
+</body>
+</html>
